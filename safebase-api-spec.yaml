@@ -1,0 +1,1818 @@
+openapi: 3.0.3
+info:
+  title: SafeBase by Drata API
+  description: |
+    SafeBase by Drata provides a Trust Center platform. This API allows programmatic
+    management of accounts, members, knowledge base entries, access requests,
+    organization settings, portals, questionnaires, trust center updates, and products.
+  version: 1.0.0
+  contact:
+    name: SafeBase
+    url: https://docs.safebase.io
+
+servers:
+  - url: https://app.safebase.io/api/ext/v1/rest
+    description: SafeBase Production API
+
+security:
+  - ApiKeyAuth: []
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-sb-api-key
+      description: SafeBase API key
+
+  schemas:
+    # ──────────────────────────── Shared ────────────────────────────
+
+    ReviewStatus:
+      type: string
+      enum:
+        - not_started
+        - in_progress
+        - completed
+        - other
+        - inactive
+
+    NdaProvider:
+      type: string
+      enum:
+        - none
+        - clickwrap
+        - docusign
+        - override
+
+    AccessLevel:
+      type: string
+      enum:
+        - public
+        - private
+        - internal
+
+    TopicCategory:
+      type: string
+      enum:
+        - compliance
+        - vulnerabilities
+        - incidents
+        - subprocessors
+        - general
+
+    ErrorResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+        error:
+          type: string
+        message:
+          type: string
+
+    Pagination:
+      type: object
+      properties:
+        pageNumber:
+          type: number
+        pageSize:
+          type: number
+        totalCount:
+          type: number
+        totalPages:
+          type: number
+        maxPages:
+          type: number
+        maxSizes:
+          type: number
+
+    # ──────────────────────────── Accounts ────────────────────────────
+
+    NdaDocusign:
+      type: object
+      required:
+        - ndaRecipientFirstName
+        - ndaRecipientLastName
+        - ndaRecipientEmail
+      properties:
+        ndaRecipientFirstName:
+          type: string
+        ndaRecipientLastName:
+          type: string
+        ndaRecipientEmail:
+          type: string
+
+    AccountOutput:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        domains:
+          type: array
+          items:
+            type: string
+        sfdcAccountId:
+          type: string
+          nullable: true
+        permissionProfileIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        reviewStatus:
+          $ref: "#/components/schemas/ReviewStatus"
+        accessExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        ndaProvider:
+          $ref: "#/components/schemas/NdaProvider"
+        createdAt:
+          type: string
+          format: date-time
+        numMembers:
+          type: integer
+        isNdaDone:
+          type: boolean
+        lastSeen:
+          type: string
+          format: date-time
+          nullable: true
+
+    CreateAccountInput:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        domains:
+          type: array
+          items:
+            type: string
+          maxItems: 100
+        sfdcAccountId:
+          type: string
+        permissionProfileId:
+          type: string
+          deprecated: true
+          description: Use permissionProfileIds instead
+        permissionProfileIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        reviewStatus:
+          $ref: "#/components/schemas/ReviewStatus"
+        accessExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: ISO-8601 datetime or null for no expiration. Must be a future date.
+        ndaProvider:
+          $ref: "#/components/schemas/NdaProvider"
+        ndaDocusign:
+          $ref: "#/components/schemas/NdaDocusign"
+
+    EditAccountInput:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        sfdcAccountId:
+          type: string
+        ndaProvider:
+          $ref: "#/components/schemas/NdaProvider"
+        ndaDocusign:
+          $ref: "#/components/schemas/NdaDocusign"
+        accessExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: ISO-8601 datetime or null for no expiration
+
+    # ──────────────────────────── Account Members ────────────────────────────
+
+    AccountMemberResponse:
+      type: object
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        firstName:
+          type: string
+        lastName:
+          type: string
+        name:
+          type: string
+          deprecated: true
+        email:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastSeen:
+          type: string
+          format: date-time
+          nullable: true
+
+    MemberInput:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+        firstName:
+          type: string
+          description: Required if name is not set
+        lastName:
+          type: string
+          description: Required if name is not set
+        name:
+          type: string
+          deprecated: true
+          description: Either firstName/lastName or name, never all three
+
+    AddMembersInput:
+      type: object
+      required:
+        - members
+      properties:
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/MemberInput"
+          minItems: 1
+        message:
+          description: Custom invitation message string, true for default email, or omit for no email
+          oneOf:
+            - type: string
+            - type: boolean
+
+    DeleteMembersInput:
+      type: object
+      required:
+        - members
+      properties:
+        members:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          uniqueItems: true
+          description: Array of member email addresses to remove
+
+    NotifyMembersInput:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          description: Single email or array of emails
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+        message:
+          description: Custom message string, true for default, or omit for no SafeBase email
+          oneOf:
+            - type: string
+            - type: boolean
+        notify:
+          type: object
+          properties:
+            itemUid:
+              type: string
+              format: uuid
+            productId:
+              type: string
+
+    # ──────────────────────────── Knowledge Base ────────────────────────────
+
+    KBSubtype:
+      type: object
+      properties:
+        raw:
+          type: array
+          items:
+            type: string
+        pretty:
+          type: array
+          items:
+            type: string
+
+    KBProduct:
+      type: object
+      nullable: true
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        pretty:
+          type: string
+
+    KBItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        isFavorite:
+          type: boolean
+        accessLevel:
+          $ref: "#/components/schemas/AccessLevel"
+        source:
+          type: string
+          enum:
+            - policy
+            - questionnaire
+            - report
+            - portal
+            - manual
+        subtype:
+          $ref: "#/components/schemas/KBSubtype"
+        content:
+          type: string
+        product:
+          $ref: "#/components/schemas/KBProduct"
+        products:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+        answer:
+          type: string
+          nullable: true
+        comment:
+          type: string
+          nullable: true
+        pageNumber:
+          type: integer
+          nullable: true
+          description: Report source only
+        questionNumber:
+          type: integer
+          nullable: true
+          description: Questionnaire source only
+        createdAt:
+          type: string
+          format: date-time
+        modifiedAt:
+          type: string
+          format: date-time
+
+    CreateKBEntryInput:
+      type: object
+      required:
+        - question
+      properties:
+        question:
+          type: string
+        answer:
+          type: string
+          nullable: true
+        comment:
+          type: string
+          nullable: true
+        accessLevel:
+          $ref: "#/components/schemas/AccessLevel"
+
+    UpdateKBEntryInput:
+      type: object
+      properties:
+        question:
+          type: string
+        answer:
+          type: string
+          nullable: true
+        comment:
+          type: string
+          nullable: true
+        accessLevel:
+          $ref: "#/components/schemas/AccessLevel"
+
+    # ──────────────────────────── Requests ────────────────────────────
+
+    AccessRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        companyName:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    ApproveRequestInput:
+      type: object
+      description: Provide either accountId (existing account) OR account (create new)
+      properties:
+        accountId:
+          type: string
+          format: uuid
+          description: Existing account ID to approve under
+        account:
+          $ref: "#/components/schemas/CreateAccountInput"
+
+    DeclineRequestInput:
+      type: object
+      properties:
+        message:
+          description: Custom decline message string, true for standard decline email, or omit for no email
+          oneOf:
+            - type: string
+            - type: boolean
+
+    # ──────────────────────────── Organization ────────────────────────────
+
+    Organization:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        primaryDomain:
+          type: string
+        spCustomDomain:
+          type: string
+          nullable: true
+
+    NdaProviderConfig:
+      type: object
+      properties:
+        memberRequiredForNda:
+          type: boolean
+        provider:
+          $ref: "#/components/schemas/NdaProvider"
+        label:
+          type: string
+
+    OrganizationNdaSettings:
+      type: object
+      properties:
+        memberRequiredForDefaultNda:
+          type: boolean
+        defaultNdaProvider:
+          $ref: "#/components/schemas/NdaProvider"
+        enabledNdaProviders:
+          type: array
+          items:
+            $ref: "#/components/schemas/NdaProviderConfig"
+
+    PermissionProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+
+    OrganizationSettings:
+      type: object
+      properties:
+        nda:
+          $ref: "#/components/schemas/OrganizationNdaSettings"
+        permissionProfiles:
+          type: object
+          properties:
+            defaultProfileId:
+              type: string
+              format: uuid
+              deprecated: true
+            defaultProfileIds:
+              type: array
+              items:
+                type: string
+                format: uuid
+            profiles:
+              type: array
+              items:
+                $ref: "#/components/schemas/PermissionProfile"
+        accessExpiration:
+          type: object
+          properties:
+            defaultExpiration:
+              type: number
+              description: Default expiration length in minutes
+
+    OrganizationMember:
+      type: object
+      properties:
+        userId:
+          type: string
+        familyName:
+          type: string
+        givenName:
+          type: string
+        picture:
+          type: string
+
+    # ──────────────────────────── Portals & Products ────────────────────────────
+
+    CardItem:
+      type: object
+      properties:
+        cardType:
+          type: string
+        title:
+          type: string
+
+    ListEntry:
+      type: object
+      properties:
+        logo:
+          type: string
+        domain:
+          type: string
+        name:
+          type: string
+        url:
+          type: string
+        grade:
+          type: string
+        label:
+          type: string
+        description:
+          type: string
+
+    DataItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        explanation:
+          type: string
+        maturity:
+          type: string
+          enum:
+            - na
+            - in_progress
+            - full
+        href:
+          type: string
+        choice:
+          type: string
+        recurrence:
+          type: string
+        publicAccess:
+          type: boolean
+        cardType:
+          type: string
+        title:
+          type: string
+        listOfEntries:
+          type: array
+          items:
+            $ref: "#/components/schemas/ListEntry"
+        hasFiles:
+          type: boolean
+        bridgeLetter:
+          type: object
+
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        show:
+          type: boolean
+        cards:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/CardItem"
+            count:
+              type: number
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/DataItem"
+            count:
+              type: number
+
+    # ──────────────────────────── Questionnaires ────────────────────────────
+
+    QuestionnaireUploadResponse:
+      type: object
+      properties:
+        qnrId:
+          type: string
+          format: uuid
+        fileId:
+          type: string
+        accountId:
+          type: string
+          format: uuid
+        productId:
+          type: string
+
+    QuestionnaireUrlResponse:
+      type: object
+      properties:
+        url:
+          type: string
+          description: Signed URL valid for 60 minutes
+
+    # ──────────────────────────── Trust Center Updates ────────────────────────────
+
+    TrustCenterUpdate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        message:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        topicId:
+          type: string
+          format: uuid
+
+    TrustCenterTopic:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        subject:
+          type: string
+        category:
+          $ref: "#/components/schemas/TopicCategory"
+        hidden:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        updates:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrustCenterUpdate"
+
+    CreateTopicInput:
+      type: object
+      required:
+        - subject
+        - category
+      properties:
+        subject:
+          type: string
+        category:
+          $ref: "#/components/schemas/TopicCategory"
+        hidden:
+          type: boolean
+          default: false
+
+    UpdateTopicInput:
+      type: object
+      properties:
+        subject:
+          type: string
+        category:
+          $ref: "#/components/schemas/TopicCategory"
+        hidden:
+          type: boolean
+
+    CreateUpdateInput:
+      type: object
+      required:
+        - message
+        - channels
+      properties:
+        message:
+          type: string
+        channels:
+          type: object
+          description: At least one channel must be specified
+          properties:
+            statusPage:
+              type: boolean
+              default: false
+              description: Publish update on the Trust Center Updates Card
+            statusPageAudience:
+              type: string
+              enum:
+                - public
+                - private
+              default: public
+              description: Audience when statusPage is true. "public" for all users, "private" for account members only
+            email:
+              type: object
+              properties:
+                subscribers:
+                  type: boolean
+                  description: Send the update to subscribers
+                audience:
+                  type: object
+                  properties:
+                    emails:
+                      type: array
+                      items:
+                        type: string
+                        format: email
+
+    EditUpdateInput:
+      type: object
+      properties:
+        message:
+          type: string
+
+# ════════════════════════════════════════════════════════════════════
+# Paths
+# ════════════════════════════════════════════════════════════════════
+
+paths:
+  # ──────────────────────────── Accounts ────────────────────────────
+
+  /accounts:
+    get:
+      operationId: getAccounts
+      summary: Get accounts
+      description: Retrieves all accounts matching the specified criteria (filters use AND logic)
+      tags: [Accounts]
+      parameters:
+        - name: name
+          in: query
+          schema:
+            type: string
+          description: Filter by account name
+        - name: member
+          in: query
+          schema:
+            type: string
+          description: Filter by member email
+        - name: domain
+          in: query
+          schema:
+            type: string
+          description: Filter by domain name
+        - name: sfdcAccountId
+          in: query
+          schema:
+            type: string
+          description: Salesforce Account ID
+        - name: reviewStatus
+          in: query
+          schema:
+            $ref: "#/components/schemas/ReviewStatus"
+          description: Filter by review status
+        - name: sortField
+          in: query
+          schema:
+            type: string
+            enum: [lastSeen]
+          description: Sort field
+        - name: sortDirection
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+          description: Sort direction
+        - name: pageNumber
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 1
+          description: Page number
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+          description: Results per page
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccountOutput"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid API key or missing scope (accounts:view)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    post:
+      operationId: createAccount
+      summary: Create account
+      description: Creates a new account
+      tags: [Accounts]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - input
+              properties:
+                input:
+                  $ref: "#/components/schemas/CreateAccountInput"
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/AccountOutput"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid API key or missing scope (accounts:edit)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /accounts/{id}:
+    get:
+      operationId: getAccountById
+      summary: Get account by ID
+      description: Retrieves a single account by its ID
+      tags: [Accounts]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Account ID
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/AccountOutput"
+        "404":
+          description: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      operationId: deleteAccountById
+      summary: Delete account by ID
+      description: Permanently deletes an account
+      tags: [Accounts]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Account ID
+      responses:
+        "200":
+          description: Account deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+
+    patch:
+      operationId: editAccount
+      summary: Edit account
+      description: Updates an existing account
+      tags: [Accounts]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Account ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditAccountInput"
+      responses:
+        "200":
+          description: Account updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/AccountOutput"
+
+  /accounts/{id}/url:
+    get:
+      operationId: getAccountPageUrl
+      summary: Get account page URL
+      description: Retrieves the private sharing page URL for an account's Trust Center
+      tags: [Accounts]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Account ID
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    type: string
+                    description: Account page URL
+
+  # ──────────────────────────── Account Members ────────────────────────────
+
+  /accounts/members:
+    get:
+      operationId: searchAccountMembers
+      summary: Search for members
+      description: Searches for account members by email or Salesforce Account ID
+      tags: [Account Members]
+      parameters:
+        - name: email
+          in: query
+          schema:
+            type: string
+          description: Filter by member email
+        - name: sfdcAccountId
+          in: query
+          schema:
+            type: string
+          description: Salesforce Account ID
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccountMemberResponse"
+
+  /accounts/{id}/members:
+    post:
+      operationId: addAccountMembers
+      summary: Add member(s) to account
+      description: Adds one or more members to an account with optional invitation email
+      tags: [Account Members]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Account ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddMembersInput"
+      responses:
+        "201":
+          description: Members added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccountMemberResponse"
+
+    delete:
+      operationId: deleteAccountMembers
+      summary: Delete member(s) from account
+      description: Removes one or more members from an account by email
+      tags: [Account Members]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Account ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteMembersInput"
+      responses:
+        "200":
+          description: Members deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+
+  /accounts/{id}/members/notify:
+    post:
+      operationId: notifyAccountMembers
+      summary: Notify member(s)
+      description: Sends notification to one or more account members
+      tags: [Account Members]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Account ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotifyMembersInput"
+      responses:
+        "200":
+          description: Notification sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    type: object
+
+  # ──────────────────────────── Knowledge Base ────────────────────────────
+
+  /kb/search:
+    get:
+      operationId: searchKnowledgeBase
+      summary: Search Knowledge Base
+      description: Searches the knowledge base with optional text query and product filters
+      tags: [Knowledge Base]
+      parameters:
+        - name: query
+          in: query
+          schema:
+            type: string
+            maxLength: 512
+          description: Search text (max 512 chars, may be empty)
+        - name: products
+          in: query
+          schema:
+            type: string
+          description: Comma-separated product IDs (empty = all products)
+        - name: pageNumber
+          in: query
+          schema:
+            type: number
+        - name: pageSize
+          in: query
+          schema:
+            type: number
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    type: object
+                    properties:
+                      count:
+                        type: number
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/KBItem"
+                      pagination:
+                        $ref: "#/components/schemas/Pagination"
+
+  /kb/entries:
+    post:
+      operationId: createKBEntry
+      summary: Create Knowledge Base entry
+      description: Creates a new knowledge base entry
+      tags: [Knowledge Base]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateKBEntryInput"
+      responses:
+        "201":
+          description: Entry created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/KBItem"
+
+  /kb/entries/{id}/:
+    patch:
+      operationId: updateKBEntry
+      summary: Update Knowledge Base entry
+      description: Updates an existing knowledge base entry
+      tags: [Knowledge Base]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: KB entry ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateKBEntryInput"
+      responses:
+        "200":
+          description: Entry updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/KBItem"
+
+  # ──────────────────────────── Requests ────────────────────────────
+
+  /requests:
+    get:
+      operationId: getAccessRequests
+      summary: Get access requests
+      description: Retrieves all access requests, optionally filtered by status
+      tags: [Requests]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - pending
+              - approved
+              - declined
+          description: Filter by request status
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccessRequest"
+
+  /requests/{requestId}/approve:
+    post:
+      operationId: approveAccessRequest
+      summary: Approve access request
+      description: Approves an access request under an existing or new account
+      tags: [Requests]
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Request ID to approve
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApproveRequestInput"
+      responses:
+        "200":
+          description: Request approved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/AccountOutput"
+
+  /requests/{requestId}/decline:
+    post:
+      operationId: declineAccessRequest
+      summary: Decline access request
+      description: Declines an access request with optional message
+      tags: [Requests]
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Request ID to decline
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeclineRequestInput"
+      responses:
+        "200":
+          description: Request declined
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/AccountOutput"
+
+  # ──────────────────────────── Organization ────────────────────────────
+
+  /organizations:
+    get:
+      operationId: getOrganization
+      summary: Get current organization
+      description: Retrieves the current organization details
+      tags: [Organization]
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/Organization"
+
+  /organizations/nda:
+    get:
+      operationId: getOrganizationNdaSettings
+      summary: Get organization NDA settings
+      description: Retrieves NDA configuration for the organization
+      tags: [Organization]
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/OrganizationNdaSettings"
+
+  /organizations/settings:
+    get:
+      operationId: getOrganizationSettings
+      summary: Get organization settings
+      description: Retrieves organization settings including NDA, permission profiles, and access expiration
+      tags: [Organization]
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/OrganizationSettings"
+
+  /organizations/members/me:
+    get:
+      operationId: getOrganizationMemberMe
+      summary: Get current organization member
+      description: Retrieves the current authenticated organization member's profile
+      tags: [Organization]
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/OrganizationMember"
+
+  # ──────────────────────────── Portals ────────────────────────────
+
+  /portals/default/products:
+    get:
+      operationId: getPortalProducts
+      summary: Get all portal products
+      description: Retrieves all products composing the default portal (publicly accessible data only)
+      tags: [Portals]
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Product"
+
+  # ──────────────────────────── Questionnaires ────────────────────────────
+
+  /questionnaires/:
+    post:
+      operationId: uploadQuestionnaire
+      summary: Upload questionnaire
+      description: Uploads a questionnaire file for automated processing. Supported formats are xlsx, pdf, docx, csv, json, and plain text.
+      tags: [Questionnaires]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - qnr
+                - accountId
+              properties:
+                qnr:
+                  type: string
+                  format: binary
+                  description: Questionnaire file (xlsx, pdf, docx, csv, json, text)
+                accountId:
+                  type: string
+                  format: uuid
+                  description: Account ID to associate
+                productId:
+                  type: string
+                  description: Required for multi-product organizations
+                dueDate:
+                  type: string
+                  format: date-time
+                  description: Optional due date in ISO-8601 format
+      responses:
+        "201":
+          description: Questionnaire uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/QuestionnaireUploadResponse"
+
+  /questionnaires/{id}/:
+    get:
+      operationId: getCompletedQuestionnaire
+      summary: Get completed questionnaire
+      description: Retrieves a signed URL for downloading a completed questionnaire (valid for 60 minutes)
+      tags: [Questionnaires]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Questionnaire ID
+      responses:
+        "200":
+          description: Signed URL returned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/QuestionnaireUrlResponse"
+
+  # ──────────────────────────── Trust Center Updates ────────────────────────────
+
+  /tcu/topics/:
+    get:
+      operationId: listTopics
+      summary: List topics
+      description: Retrieves all Trust Center Update topics
+      tags: [Trust Center Updates]
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TrustCenterTopic"
+
+    post:
+      operationId: createTopic
+      summary: Create topic
+      description: Creates a new Trust Center Update topic
+      tags: [Trust Center Updates]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTopicInput"
+      responses:
+        "201":
+          description: Topic created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/TrustCenterTopic"
+
+  /tcu/topics/{topicId}:
+    get:
+      operationId: getTopicById
+      summary: Get topic by ID
+      description: Retrieves a single Trust Center Update topic
+      tags: [Trust Center Updates]
+      parameters:
+        - name: topicId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Topic ID
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/TrustCenterTopic"
+
+    patch:
+      operationId: updateTopic
+      summary: Update topic
+      description: Updates an existing Trust Center Update topic
+      tags: [Trust Center Updates]
+      parameters:
+        - name: topicId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Topic ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTopicInput"
+      responses:
+        "200":
+          description: Topic updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/TrustCenterTopic"
+
+    delete:
+      operationId: deleteTopic
+      summary: Delete topic
+      description: Permanently deletes a Trust Center Update topic
+      tags: [Trust Center Updates]
+      parameters:
+        - name: topicId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Topic ID
+      responses:
+        "200":
+          description: Topic deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+
+  /tcu/topics/{topicId}/updates:
+    post:
+      operationId: createUpdate
+      summary: Create update
+      description: Creates a new update under a Trust Center topic with publishing channels
+      tags: [Trust Center Updates]
+      parameters:
+        - name: topicId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Parent topic ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUpdateInput"
+      responses:
+        "201":
+          description: Update created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/TrustCenterUpdate"
+
+  /tcu/topics/{topicId}/updates/{updateId}:
+    get:
+      operationId: getUpdateById
+      summary: Get update by ID
+      description: Retrieves a single Trust Center update
+      tags: [Trust Center Updates]
+      parameters:
+        - name: topicId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Parent topic ID
+        - name: updateId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Update ID
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/TrustCenterUpdate"
+
+    patch:
+      operationId: editUpdate
+      summary: Edit update
+      description: Edits the message of an existing Trust Center update
+      tags: [Trust Center Updates]
+      parameters:
+        - name: topicId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Parent topic ID
+        - name: updateId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Update ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditUpdateInput"
+      responses:
+        "200":
+          description: Update edited
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    $ref: "#/components/schemas/TrustCenterUpdate"
+
+    delete:
+      operationId: deleteUpdate
+      summary: Delete update
+      description: Permanently deletes a Trust Center update
+      tags: [Trust Center Updates]
+      parameters:
+        - name: topicId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Parent topic ID
+        - name: updateId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Update ID
+      responses:
+        "200":
+          description: Update deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+
+  # ──────────────────────────── Products ────────────────────────────
+
+  /products:
+    get:
+      operationId: getProducts
+      summary: Get products
+      description: Retrieves all products for the organization
+      tags: [Products]
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Product"
+                      count:
+                        type: number
