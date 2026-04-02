@@ -22,8 +22,6 @@ Manage your [SafeBase by Drata](https://docs.safebase.io/) Trust Center programm
 > [!NOTE]
 > You need a **SafeBase API key**. Generate one from **Settings > API Keys** at [app.safebase.io/orgsettings#api-keys](https://app.safebase.io/orgsettings#api-keys).
 
-### Option 1: npx (recommended, no install)
-
 <details open>
 <summary><strong>Claude Desktop</strong></summary>
 
@@ -116,16 +114,6 @@ Add to `~/.codeium/windsurf/mcp_config.json`:
 ```
 
 </details>
-
-### Option 2: From source
-
-```bash
-git clone <repo-url> && cd drata-mcp
-npm install
-npm run build
-```
-
-Then use `node /absolute/path/to/drata-mcp/dist/index.js` in place of `npx safebase-mcp` in any of the config snippets above.
 
 ---
 
@@ -268,39 +256,6 @@ The API key is sent as the `x-sb-api-key` header on all requests to `https://app
 | `404 Not Found` | The resource ID doesn't exist or the API key doesn't have access |
 | Tools not appearing in client | Restart your MCP client after updating config. Check the config file path is correct. |
 | `npx` command not found | Ensure Node.js 18+ is installed: `node --version` |
-
----
-
-## Development
-
-```bash
-npm install        # Install dependencies
-npm run build      # Compile TypeScript to dist/
-npm start          # Run the server (requires SAFEBASE_API_KEY)
-```
-
-### Project Structure
-
-```
-src/
-├── index.ts          # Server entry point — creates server, registers tools, starts stdio
-├── client.ts         # SafeBase HTTP client (native fetch, auth, error handling)
-├── types.ts          # ToolDefinition interface and result helpers
-├── errors.ts         # SafeBaseApiError class
-└── tools/
-    ├── index.ts      # Tool registry — imports and exports all tools as an array
-    ├── get-accounts.ts
-    ├── create-account.ts
-    └── ...           # One file per tool (33 total)
-```
-
-Each tool is a single file exporting a `ToolDefinition` with a Zod input schema and an `execute` function. Adding a new tool means creating one file and adding one import to `tools/index.ts`.
-
----
-
-## API Reference
-
-See [`safebase-api-spec.yaml`](./safebase-api-spec.yaml) for the complete OpenAPI 3.0 specification covering all SafeBase API endpoints.
 
 ---
 
