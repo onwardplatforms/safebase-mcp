@@ -261,4 +261,4 @@ The API key is sent as the `x-sb-api-key` header on all requests to `https://app
 
 ## License
 
-MIT
+This project is licensed under the [GNU General Public License v3.0](LICENSE).
